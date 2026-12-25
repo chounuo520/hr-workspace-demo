@@ -17,10 +17,12 @@ const originalLogin = login;
 login = function () {
   originalLogin();
   const form = document.getElementById('loginform');
-  const field = document.createElement('div');
-  field.className = 'field';
-  field.innerHTML = '<label>验证器代码或恢复码（首次登录留空）</label><input name="code" autocomplete="one-time-code">';
-  form.querySelector('#loginerr').before(field);
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'auth-link';
+  reset.textContent = '忘记密码';
+  reset.onclick = resetPassword;
+  form.append(reset);
   form.onsubmit = async event => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form));
@@ -31,6 +33,21 @@ login = function () {
     } catch (error) { document.getElementById('loginerr').textContent = error.message; }
   };
 };
+
+function resetPassword() {
+  root.innerHTML = `<main class="login"><form class="loginbox" id="reset-form"><h1>找回密码</h1><p class="sub">使用验证器生成的六位代码或一次性恢复码重设密码。</p><div class="field"><label>管理员账号</label><input name="username" value="admin" autocomplete="username" required></div><div class="field"><label>验证器代码或恢复码</label><input name="code" autocomplete="one-time-code" required></div><div class="field"><label>新密码（至少 12 位）</label><input name="next" type="password" minlength="12" autocomplete="new-password" required></div><div class="field"><label>确认新密码</label><input name="confirm" type="password" minlength="12" autocomplete="new-password" required></div><div id="reset-error" class="loginerr" role="status"></div><button>重设密码</button><button type="button" class="secondary" id="reset-back">返回登录</button></form></main>`;
+  document.getElementById('reset-back').onclick = login;
+  document.getElementById('reset-form').onsubmit = async event => {
+    event.preventDefault();
+    try {
+      const values = Object.fromEntries(new FormData(event.target));
+      if (values.next !== values.confirm) throw Error('两次输入的密码不一致');
+      await api('/password/authenticator-reset', { method: 'POST', body: JSON.stringify(values) });
+      login();
+      document.getElementById('loginerr').textContent = '密码已重设，请登录。';
+    } catch (error) { document.getElementById('reset-error').textContent = error.message; }
+  };
+}
 
 async function setupAuthenticator() {
   const setup = await api('/mfa/setup');
@@ -60,11 +77,11 @@ shell = function () {
   xlsx.href = '/api/export/xlsx';
   xlsx.textContent = '本地存储';
   const backup = document.createElement('a');
-  backup.className = 'secondary';
+  backup.className = 'secondary transfer-action';
   backup.href = '/api/export/backup';
   backup.textContent = '导出备份';
   const restore = document.createElement('button');
-  restore.className = 'secondary';
+  restore.className = 'secondary transfer-action';
   restore.textContent = '导入恢复';
   restore.onclick = openRestore;
   user.prepend(xlsx, backup, restore);
