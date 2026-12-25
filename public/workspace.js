@@ -73,7 +73,7 @@ shell = function () {
   document.querySelector('.top').prepend(menu);
   const user = document.querySelector('.top .user');
   const xlsx = document.createElement('a');
-  xlsx.className = 'secondary';
+  xlsx.className = 'secondary transfer-action';
   xlsx.href = '/api/export/xlsx';
   xlsx.textContent = '本地存储';
   const backup = document.createElement('a');
