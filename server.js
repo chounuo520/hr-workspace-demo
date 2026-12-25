@@ -25,6 +25,7 @@ function readBody(req){return new Promise((resolve,reject)=>{let data='';req.on(
 function clean(v,max=100){return typeof v==='string'?v.trim().slice(0,max):''}
 function authorizedOrigin(req){const origin=req.headers.origin;if(!origin)return true;try{return new URL(origin).host===req.headers.host}catch{return false}}
 const server=http.createServer(async(req,res)=>{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return fs.createReadStream(path.join(ROOT,'public','index.html')).pipe(res)}
+if(req.method==='GET'&&url.pathname==='/theme.css'){res.writeHead(200,{'Content-Type':'text/css; charset=utf-8','Cache-Control':'no-store'});return fs.createReadStream(path.join(ROOT,'public','theme.css')).pipe(res)}
 if(req.method==='GET'&&url.pathname==='/workspace.js'){res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'});return fs.createReadStream(path.join(ROOT,'public','workspace.js')).pipe(res)}
 if(req.method==='GET'&&url.pathname==='/recruitment.js'){res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store'});return fs.createReadStream(path.join(ROOT,'public','recruitment.js')).pipe(res)}
 if(url.pathname.startsWith('/api/')){if(!authorizedOrigin(req))return send(res,403,{error:'来源校验失败'});
