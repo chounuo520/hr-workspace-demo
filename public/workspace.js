@@ -23,14 +23,18 @@ login = function () {
   reset.textContent = '忘记密码';
   reset.onclick = resetPassword;
   form.append(reset);
+  let loginAttempt = 0;
+  form.addEventListener('input', () => { loginAttempt++; document.getElementById('loginerr').textContent = ''; });
   form.onsubmit = async event => {
     event.preventDefault();
+    const attempt = ++loginAttempt;
+    document.getElementById('loginerr').textContent = '';
     const values = Object.fromEntries(new FormData(form));
     try {
       const result = await api('/login', { method: 'POST', body: JSON.stringify(values) });
       if (result.setupRequired) await setupAuthenticator();
       else await load();
-    } catch (error) { document.getElementById('loginerr').textContent = error.message; }
+    } catch (error) { if (attempt === loginAttempt && document.getElementById('loginerr')) document.getElementById('loginerr').textContent = error.message; }
   };
 };
 
