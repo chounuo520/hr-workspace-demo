@@ -41,3 +41,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Authentication and compact screens */
 .login{min-height:100dvh;padding:24px 16px}.loginbox{border-radius:20px;box-shadow:0 24px 70px #274b501c}.loginbox .brand{padding-bottom:26px}.loginbox .field input{min-height:48px}.loginbox .loginerr{margin-top:12px}.loginbox .auth-link{display:block;width:auto;min-height:0;margin:14px auto 0;padding:4px 8px;background:transparent;color:#176e76;font-weight:600}.loginbox .auth-link:hover{background:#edf7f5}.top .user .transfer-action{min-height:36px;padding:8px 11px;border:1px solid #dbe7e8;border-radius:8px;background:#fff;color:#557078;font-size:12px;font-weight:600;line-height:18px;text-decoration:none;box-shadow:none}
 @media(max-width:620px){html,body,#root,.app,.main{width:100%;max-width:100%;min-width:0}.top{width:100%;overflow-x:auto;overscroll-behavior-x:contain}.top .crumb{display:none}.top .user{margin-left:auto}.content{width:100%;min-width:0;padding:20px 12px 32px}.heading,.tablehead{flex-wrap:wrap}.tablebox{max-width:100%;overflow-x:auto}.formgrid,.profilegrid{grid-template-columns:1fr}.field input,.field select,.search,textarea{font-size:16px}.loginbox{padding:25px 22px}.loginbox .brand{padding-bottom:22px}.modal{max-width:100%}}
+
+/* Workspace visual refinement */
+:root{--bg:#f2f6f7;--blue:#176e76;--ink:#243b46}
+.side{background:linear-gradient(180deg,#ffffff 0%,#f7fbfa 100%);box-shadow:3px 0 18px #274e4d08}
+.top{background:#ffffff;border-bottom:1px solid #dce9e8;box-shadow:0 4px 16px #284d4a08}
+.heading h1{letter-spacing:-.02em}.heading .sub{color:#7a9096}
+.card,.panel,.tablebox{border-radius:16px;border-color:#dce9e7;box-shadow:0 8px 26px #244e4910}.card{background:linear-gradient(145deg,#fff 55%,#f7fbfa)}
+.card:before{width:4px}.metric{color:#1c4b4b}.panel h2,.tablehead h2{font-size:16px}.nav.active{box-shadow:inset 3px 0 #27877e}.nav:hover{transition:background .15s,color .15s}
+.top .user a,.top .user button,.top .user .transfer-action{appearance:none;display:inline-flex;align-items:center;justify-content:center;height:38px;min-height:38px;padding:0 12px;border:1px solid #d7e6e3;border-radius:9px;background:#fff;color:#496b6c;font-family:inherit;font-size:12px;font-weight:600;line-height:1.2;text-decoration:none;white-space:nowrap;box-shadow:0 2px 7px #234b4708}
+@media(max-width:620px){
+ .side{position:fixed;top:0;bottom:0;left:0;right:auto;z-index:20;width:min(270px,85vw);height:100dvh;transform:translateX(-105%);overflow-y:auto}
+ body.menu-open .side{transform:translateX(0)}
+ .app{display:block}.main{display:block;width:100%;min-height:100dvh}.top{display:flex;position:relative;min-height:60px;height:auto;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;overflow-x:auto}.top .user{margin-left:0}.top .user a,.top .user button,.top .user .transfer-action{height:36px;min-height:36px;padding:0 10px}.content{padding:20px calc(14px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}.heading{margin-bottom:18px}.cards{gap:10px}.card{min-height:100px;padding:16px}.panel{padding:17px}.tablehead{position:static}.modalback{align-items:center;padding:12px}.modal{max-height:calc(100dvh - 24px)}
+}
+
