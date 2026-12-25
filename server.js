@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const os=require('node:os');
-const ROOT=__dirname, DATA_DIR=path.join(ROOT,'data'), DB=path.join(DATA_DIR,'hr-data.json');
+const ROOT=__dirname, DATA_DIR=process.env.HR_DATA_DIR||path.join(ROOT,'data'), DB=path.join(DATA_DIR,'hr-data.json');
 const PORT=Number(process.env.PORT||8787), HOST='0.0.0.0';
 fs.mkdirSync(DATA_DIR,{recursive:true});
 function hashPassword(password,salt=crypto.randomBytes(16).toString('hex')){return {salt,hash:crypto.scryptSync(password,salt,64).toString('hex')}}
@@ -60,12 +60,15 @@ if(req.method==='POST'&&url.pathname==='/api/account/username'){let b;try{b=awai
 if(req.method==='POST'&&url.pathname==='/api/password'){let b;try{b=await readBody(req)}catch(e){return send(res,400,{error:e.message})}if(typeof b.next!=='string'||b.next.length<12)return send(res,400,{error:'新密码至少 12 位'});const old=hashPassword(typeof b.current==='string'?b.current:'',db.admin.salt).hash;if(!safeEqual(old,db.admin.hash))return send(res,401,{error:'当前密码不正确'});db.admin={...db.admin,...hashPassword(b.next)};fs.writeFileSync(DB,JSON.stringify(db,null,2),'utf8');return send(res,200,{ok:true})}
 return send(res,404,{error:'接口不存在'})}
 res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'});res.end('Not found')});
-if(process.env.HR_DINGTALK_APP_KEY&&process.env.HR_DINGTALK_APP_SECRET){setInterval(()=>{const service=require('./dingtalk'),end=service.shanghaiDay(new Date()),start=service.shanghaiDay(new Date(Date.now()-2*86400000));service.sync(db,DB,start,end).catch(error=>console.error('钉钉同步失败：'+error.message))},60*60*1000).unref()}
-server.listen(PORT,HOST,()=>{console.log(`HR workspace ready on http://${HOST}:${PORT}`);for(const list of Object.values(os.networkInterfaces()))for(const item of list||[])if(item.family==='IPv4'&&!item.internal)console.log(`LAN: http://${item.address}:${PORT}`)});
+if(process.env.HR_STORAGE!=='supabase'&&process.env.HR_DINGTALK_APP_KEY&&process.env.HR_DINGTALK_APP_SECRET){setInterval(()=>{const service=require('./dingtalk'),end=service.shanghaiDay(new Date()),start=service.shanghaiDay(new Date(Date.now()-2*86400000));service.sync(db,DB,start,end).catch(error=>console.error('钉钉同步失败：'+error.message))},60*60*1000).unref()}
+if(require.main===module)server.listen(PORT,HOST,()=>{console.log(`HR workspace ready on http://${HOST}:${PORT}`);for(const list of Object.values(os.networkInterfaces()))for(const item of list||[])if(item.family==='IPv4'&&!item.internal)console.log(`LAN: http://${item.address}:${PORT}`)});
 
 
 
 
 
 
+
+
+module.exports=server;
 
