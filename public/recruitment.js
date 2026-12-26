@@ -29,6 +29,18 @@ async function showRecruitment() {
     <div class="tablebox" style="margin-top:16px"><div class="tablehead"><h2>候选人</h2></div><table><thead><tr><th>姓名</th><th>应聘岗位</th><th>状态</th><th>简历附件</th><th>操作</th></tr></thead><tbody>${candidates.map(candidate => `<tr><td>${esc(candidate.name)}</td><td>${esc(candidate.position || '—')}</td><td>${esc(candidate.status)}</td><td>${(candidate.attachments || []).map(file => `<a href="/api/candidates/${encodeURIComponent(candidate.id)}/attachments/${encodeURIComponent(file.id)}">${esc(file.originalName)}</a>`).join('<br>') || '—'}</td><td><button class="secondary" data-candidate="${esc(candidate.id)}">编辑</button></td></tr>`).join('')}</tbody></table>${candidates.length ? '' : '<div class="empty" style="display:block">暂无候选人，可新增或导入简历</div>'}</div>`;
   document.getElementById('new-candidate').onclick = () => editCandidate();
   page.querySelectorAll('[data-candidate]').forEach(button => button.onclick = () => editCandidate(candidates.find(candidate => candidate.id === button.dataset.candidate)));
+  for (const candidate of candidates) {
+    const edit = page.querySelector(`[data-candidate="${candidate.id}"]`);
+    const remove = document.createElement('button');
+    remove.className = 'danger';
+    remove.textContent = '删除';
+    remove.onclick = async () => {
+      if (!confirm(`确定删除候选人“${candidate.name}”及其简历附件吗？${candidate.employeeId ? '已转入的员工档案不会删除。' : ''}此操作无法撤销。`)) return;
+      try { await api('/candidates/' + encodeURIComponent(candidate.id), { method: 'DELETE' }); await showRecruitment(); toast('候选人已删除'); }
+      catch (error) { toast(error.message); }
+    };
+    edit.after(remove);
+  }
   for (const candidate of candidates.filter(item => !item.employeeId)) {
     const edit = page.querySelector(`[data-candidate="${candidate.id}"]`);
     const hire = document.createElement('button');

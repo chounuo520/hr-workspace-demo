@@ -57,6 +57,17 @@ module.exports = async function recruitment(req, res, url, db, helpers) {
     return true;
   }
   const directory = path.join(DATA_DIR, 'candidate-attachments');
+  if (req.method === 'DELETE' && !url.pathname.includes('/attachments')) {
+    const index = db.candidates.indexOf(candidate);
+    db.candidates.splice(index, 1);
+    try { save(); } catch { db.candidates.splice(index, 0, candidate); return fail(500, '删除失败，请重试'); }
+    for (const file of candidate.attachments || []) {
+      if (typeof file.storedName !== 'string' || path.basename(file.storedName) !== file.storedName) continue;
+      try { fs.unlinkSync(path.join(directory, file.storedName)); } catch (error) { if (error.code !== 'ENOENT') console.error('候选人附件清理失败'); }
+    }
+    send(res, 200, { ok: true });
+    return true;
+  }
   if (req.method === 'POST' && url.pathname.endsWith('/attachments')) {
     let original;
     try { original = path.basename(decodeURIComponent(req.headers['x-file-name'] || '').replace(/\\/g, '/')); } catch { return fail(400, '文件名无效'); }
