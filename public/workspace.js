@@ -71,15 +71,18 @@ shell = function () {
   const menu = document.createElement('button');
   menu.className = 'secondary mobile-menu';
   menu.type = 'button';
-  menu.textContent = '菜单';
-  menu.setAttribute('aria-label', '打开导航菜单');
-  menu.onclick = () => document.body.classList.toggle('menu-open');
+  menu.innerHTML = uiIcon('菜单');
+  menu.setAttribute('aria-label', '展开或收起导航菜单');
+  menu.onclick = () => {
+    if (window.matchMedia('(max-width:620px)').matches) document.body.classList.toggle('menu-open');
+    else document.body.classList.toggle('nav-hidden');
+  };
   document.querySelector('.top').prepend(menu);
   const user = document.querySelector('.top .user');
   const xlsx = document.createElement('a');
   xlsx.className = 'secondary transfer-action';
   xlsx.href = '/api/export/xlsx';
-  xlsx.textContent = '本地存储';
+  xlsx.textContent = '导出 Excel';
   const backup = document.createElement('a');
   backup.className = 'secondary transfer-action';
   backup.href = '/api/export/backup';
@@ -88,7 +91,20 @@ shell = function () {
   restore.className = 'secondary transfer-action';
   restore.textContent = '导入恢复';
   restore.onclick = openRestore;
-  user.prepend(xlsx, backup, restore);
+  const files = document.createElement('details');
+  files.className = 'data-menu';
+  files.innerHTML = `<summary>${uiIcon('数据')}<span>数据管理</span></summary><div></div>`;
+  files.querySelector('summary').setAttribute('aria-label', '数据管理');
+  files.querySelector('div').append(xlsx, backup, restore);
+  files.addEventListener('click', event => {
+    if (event.target.closest('.transfer-action')) files.open = false;
+  });
+  const date = document.createElement('span');
+  date.className = 'today';
+  date.innerHTML = uiIcon('日期') + new Intl.DateTimeFormat('zh-CN', {
+    month:'long', day:'numeric', weekday:'long', year:'numeric'
+  }).format(new Date());
+  user.prepend(date, files);
   const before = side.querySelector('[data-page="薪资管理"]');
   for (const name of Object.keys(workspacePages)) {
     const item = document.createElement('div');
@@ -98,7 +114,73 @@ shell = function () {
     item.onclick = () => show(name);
     side.insertBefore(item, before);
   }
+  const entries = new Map([...side.querySelectorAll('.nav')].map(item => [item.dataset.page,item]));
+  const groups = [
+    ['', ['工作台','任务看板','个人待办']],
+    ['人事管理',['员工花名册','招聘管理','入职管理','异动管理','离职管理','考勤管理','薪资管理']],
+    ['组织与发展',['合同管理','绩效管理','学习发展','规则知识库']],
+    ['', ['账号设置']]
+  ];
+  side.replaceChildren(side.querySelector('.brand'));
+  for (const [label, names] of groups) {
+    if (label) side.insertAdjacentHTML('beforeend', `<div class="group">${label}</div>`);
+    for (const name of names) {
+      const item = entries.get(name);
+      if (!item) continue;
+      item.innerHTML = uiIcon(name) + esc(name);
+      item.setAttribute('role','button');
+      item.tabIndex = 0;
+      item.classList.toggle('active', name === activePage);
+      item.onkeydown = event => {
+        if (['Enter',' '].includes(event.key)) { event.preventDefault(); item.click(); }
+      };
+      side.append(item);
+      entries.delete(name);
+    }
+  }
+  side.append(...entries.values());
 };
+
+document.addEventListener('click', event => {
+  if (!event.target.closest('.data-menu')) document.querySelector('.data-menu[open]')?.removeAttribute('open');
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  document.body.classList.remove('menu-open');
+  document.querySelector('.data-menu[open]')?.removeAttribute('open');
+  document.querySelector('.employee-sheet .close')?.click();
+});
+
+function setupEmployeeSheet(form) {
+  const groups = [
+    ['基本信息', ['name','department','date','manager']],
+    ['岗位与薪资', ['position','status','baseSalary','trialEndDate']],
+    ['联系方式', ['phone','email','dingtalkUserId']]
+  ];
+  const grid = form.querySelector('.formgrid');
+  const category = document.createElement('output');
+  category.className = 'category-preview';
+  for (const [title, fields] of groups) {
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    grid.append(heading);
+    for (const key of fields) {
+      const input = form.elements.namedItem(key);
+      input.id = 'employee-' + key;
+      const field = input.closest('.field');
+      field.querySelector('label').htmlFor = input.id;
+      grid.append(field);
+    }
+    if (fields.includes('position')) grid.append(category);
+  }
+  const refresh = () => {
+    const {position,status} = form.elements;
+    category.textContent = employeeCategory({position:position.value,status:status.value});
+  };
+  form.addEventListener('change',refresh);
+  refresh();
+  form.elements.namedItem('name').focus();
+}
 
 function openRestore() {
   const host = document.getElementById('modalhost');
@@ -255,23 +337,98 @@ function editWorkspace(name, entry = {}) {
   };
 }
 
+const salaryFields = [['base','基本工资'], ['bonus','奖金'], ['performance','绩效'], ['phoneCommission','手机提成'], ['tabletCommission','平板提成'], ['incentive','专项激励'], ['attendanceDeduction','考勤扣款'], ['otherDeduction','其他扣罚'], ['gross','应发工资'], ['insurance','社保扣除'], ['tax','个税'], ['net','实发工资']];
+const salaryMoney = value => Number(value || 0).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 async function salaryPage(page) {
   try {
     const { salaries: records } = await api('/salaries');
     if (activePage !== '薪资管理') return;
-    page.innerHTML = `<div class="heading"><h1>薪资管理</h1><button id="salary-add">＋ 新增薪资</button></div><div class="tablebox"><table><thead><tr><th>员工</th><th>月份</th><th>应发</th><th>实发</th><th>操作</th></tr></thead><tbody>${records.map(record => `<tr><td>${esc(staff.find(person => person.id === record.employeeId)?.name || '未知员工')}</td><td>${esc(record.month)}</td><td>${esc(record.gross)}</td><td>${esc(record.net)}</td><td><button class="danger" data-salary-delete="${esc(record.id)}">删除</button></td></tr>`).join('')}</tbody></table></div>`;
+    page.innerHTML = `<div class="salary-hero"><div><span class="eyebrow">PAYROLL / 薪资管理</span><h1>每一笔付出，都清晰可见</h1><p>记录每月薪资构成，核对扣款与实发金额。</p></div><button id="salary-add">＋ 新增薪资</button></div><div class="salary-overview"><div><span>薪资记录</span><strong>${records.length}<small> 条</small></strong></div><div><span>应发工资合计</span><strong>¥ ${salaryMoney(records.reduce((n,r)=>n+Number(r.gross||0),0))}</strong></div><div><span>实发工资合计</span><strong>¥ ${salaryMoney(records.reduce((n,r)=>n+Number(r.net||0),0))}</strong></div></div><div class="tablebox salary-box"><div class="salary-box-head"><div><h2>薪资明细</h2><p>按员工和月份查看各项工资</p></div><span>${records.length} 条记录</span></div><div class="salary-scroll"><table class="salary-detail"><thead><tr><th>员工</th><th>月份</th>${salaryFields.map(([,label])=>`<th>${label}</th>`).join('')}<th>操作</th></tr></thead><tbody>${records.map(record=>`<tr><td><strong>${esc(staff.find(person=>person.id===record.employeeId)?.name||'未知员工')}</strong></td><td>${esc(record.month)}</td>${salaryFields.map(([key])=>`<td class="${key==='net'?'net-value':''}">${record[key] == null ? "—" : salaryMoney(record[key])}</td>`).join('')}<td><div class="actions"><button class="secondary" data-salary-edit="${esc(record.id)}">编辑</button><button class="danger" data-salary-delete="${esc(record.id)}">删除</button></div></td></tr>`).join('')}</tbody></table>${records.length?'':'<div class="salary-empty">还没有薪资记录，点击右上角新增。</div>'}</div><p class="salary-hint">应发工资 = 工资、奖金及提成合计 − 考勤扣款 − 其他扣罚；实发工资 = 应发工资 − 社保扣除 − 个税。历史记录保留原计算结果。</p></div>`;
     document.getElementById('salary-add').onclick = () => salaryForm();
+    page.querySelectorAll('[data-salary-edit]').forEach(button => button.onclick = () => salaryForm(records.find(r => r.id === button.dataset.salaryEdit)));
     page.querySelectorAll('[data-salary-delete]').forEach(button => button.onclick = async () => { if (confirm('删除这条薪资记录？')) { try { await api('/salaries/' + button.dataset.salaryDelete, { method: 'DELETE' }); await salaryPage(page); } catch (error) { toast(error.message); } } });
   } catch (error) { toast(error.message); }
 }
 
-function salaryForm() {
+function salaryForm(record = null) {
   const host = document.getElementById('modalhost');
-  const fields = [['base', '基本工资'], ['bonus', '奖金'], ['allowance', '津贴'], ['overtime', '加班工资'], ['deduction', '其他扣款'], ['tax', '个税'], ['insurance', '社保'], ['housing', '公积金']];
-  host.innerHTML = `<div class="modalback open"><section class="modal"><div class="modalhead"><h2>新增月度薪资</h2><button type="button" class="close" id="salary-close">关闭</button></div><form id="salary-form"><div class="formgrid"><div class="field"><label>员工</label><select name="employeeId" required><option value="">请选择</option>${staff.map(person => `<option value="${esc(person.id)}">${esc(person.name)} · ${esc(person.department)}</option>`).join('')}</select></div><div class="field"><label>月份</label><input type="month" name="month" required></div>${fields.map(([key, label]) => `<div class="field"><label>${label}</label><input type="number" name="${key}" min="0" step="0.01" value="0"></div>`).join('')}</div><div class="modalfoot"><button>保存</button></div></form></section></div>`;
-  document.getElementById('salary-close').onclick = () => { host.innerHTML = ''; };
-  document.getElementById('salary-form').onsubmit = async event => { event.preventDefault(); try { await api('/salaries', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(event.target))) }); host.innerHTML = ''; await salaryPage(document.getElementById('page')); } catch (error) { toast(error.message); } };
+  const fields = salaryFields.filter(([key]) => !['gross','net'].includes(key));
+  host.innerHTML = `<div class="modalback open"><section class="modal salary-modal"><div class="modalhead"><div><span class="eyebrow">PAYROLL ENTRY</span><h2>${record?'编辑':'新增'}月度薪资</h2></div><button type="button" class="close" id="salary-close">关闭</button></div><form id="salary-form"><div class="salary-form-section"><h3>基本信息</h3><div class="formgrid"><div class="field"><label>员工</label><select name="employeeId" required ${record?'disabled':''}><option value="">请选择员工</option>${staff.map(person => `<option value="${esc(person.id)}" ${record?.employeeId===person.id?'selected':''}>${esc(person.name)} · ${esc(person.department)}</option>`).join('')}</select></div><div class="field"><label>月份</label><input type="month" name="month" required value="${esc(record?.month||'')}"></div></div></div><div class="salary-form-section"><h3>薪资构成 <small>金额单位：元</small></h3><div class="formgrid">${fields.map(([key,label]) => `<div class="field"><label>${label}</label><input type="number" name="${key}" min="0" max="100000000" step="0.01" value="${esc(record?.[key]??0)}"></div>`).join('')}</div></div><div class="salary-calculation"><div><span>应发工资</span><strong id="salary-gross">¥ 0.00</strong></div><div><span>实发工资</span><strong id="salary-net">¥ 0.00</strong></div></div><p class="salary-form-note">应发工资已扣除考勤扣款和其他扣罚；实发工资再扣除社保及个税。${record && !('performance' in record)?'此历史记录使用旧薪资项目，保存前请核对新字段；保存将按新规则重新计算。':''}</p><div class="modalfoot"><button class="secondary" type="button" id="salary-cancel">取消</button><button>保存薪资</button></div></form></section></div>`;
+  const form = document.getElementById('salary-form');
+  if (!record) form.elements.employeeId.addEventListener('change', () => { const person = staff.find(item => item.id === form.elements.employeeId.value); form.elements.base.value = person?.baseSalary ?? 0; form.elements.base.dispatchEvent(new Event('input', { bubbles: true })); });
+  const update = () => { const n = key => Number(form.elements[key].value)||0; const gross = n('base')+n('bonus')+n('performance')+n('phoneCommission')+n('tabletCommission')+n('incentive')-n('attendanceDeduction')-n('otherDeduction'); document.getElementById('salary-gross').textContent='¥ '+salaryMoney(gross); document.getElementById('salary-net').textContent='¥ '+salaryMoney(gross-n('insurance')-n('tax')); };
+  form.addEventListener('input', update); update();
+  const close = () => { host.innerHTML = ''; }; document.getElementById('salary-close').onclick = close; document.getElementById('salary-cancel').onclick = close;
+  form.onsubmit = async event => { event.preventDefault(); try { await api('/salaries'+(record?'/'+record.id:''), { method: record?'PUT':'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))) }); close(); await salaryPage(document.getElementById('page')); toast('薪资已保存'); } catch (error) { toast(error.message); } };
 }
+
+function payrollTable(group, rows, preview = false) {
+  const {title, categories, fields} = group;
+  const total = rows.reduce((sum, row) => sum + Math.round((row.record.net || 0) * 100), 0);
+  const heading = `<div class="salary-box-head"><h2>${esc(title)}<small>${rows.length} 条</small></h2>
+    <span>实发合计 <strong>¥ ${salaryMoney(total / 100)}</strong></span></div>`;
+  if (!rows.length) return `<section class="tablebox salary-box">${heading}<div class="salary-empty">本月暂无${esc(title)}薪资记录</div></section>`;
+  const categoryLabel = code => categories.includes(code)
+    ? code + ' · ' + (['A','C'].includes(code) ? '正式' : '试用') : code || '历史';
+  return `<section class="tablebox salary-box">${heading}
+    <div class="salary-scroll"><table class="salary-detail" aria-label="${esc(title)}薪资明细">
+      <thead><tr><th>姓名</th><th>${preview?'来源行':'月份'}</th><th>类别</th>
+      ${fields.map(([, label]) => `<th>${esc(label)}</th>`).join('')}<th>${preview?'检查结果':'操作'}</th></tr></thead>
+      <tbody>${rows.map(({record:r,number}) => `<tr>
+        <td>${esc(r.name || staff.find(p=>p.id===r.employeeId)?.name || '未知员工')}</td>
+        <td>${preview ? number : esc(r.month)}</td><td>${esc(categoryLabel(r.category))}</td>
+        ${fields.map(([key])=>`<td>${r[key] == null ? '—' : salaryMoney(r[key])}</td>`).join('')}
+        <td>${preview?'通过':`<button class="danger" data-payroll-delete="${esc(r.id)}">删除</button>`}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>
+    ${categories.length?'':'<p class="salary-hint">这些记录没有可识别的发薪类别，请对照原始工资表核对。</p>'}
+  </section>`;
+}
+
+function payrollSections(groups, rows, preview = false) {
+  const sections = groups.map(group => ({group, rows:[]}));
+  const errors = [];
+  for (const row of rows) {
+    if (!row.record || row.errors?.length) { errors.push(row); continue; }
+    const target = sections.find(s => s.group.categories.includes(row.record.category))
+      || sections.find(s => !s.group.categories.length);
+    target.rows.push(row);
+  }
+  const issues = errors.length ? `<section class="payroll-errors"><h3>需修正（${errors.length} 条）</h3>
+    ${errors.map(r=>`<p>第 ${r.number} 行　${esc(r.name)}　${esc(r.errors.join('；'))}</p>`).join('')}</section>` : '';
+  return issues + sections.filter(s => s.rows.length || (!preview && s.group.categories.length))
+    .map(s => payrollTable(s.group, s.rows, preview)).join('');
+}
+
+salaryPage = async function(page, selectedMonth) {
+  try {
+    const {salaries: records, groups} = await api('/salaries');
+    if (activePage !== '薪资管理') return;
+    const today = new Date(), month = selectedMonth || `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}`;
+    page.innerHTML = `<div class="salary-hero"><div><h1>月度薪资管理</h1><p>网格长按底薪、提成和激励计算，销售经理按底薪和绩效计算。</p></div></div><div class="salary-box-head"><div class="field"><label>薪资月份</label><input type="month" id="payroll-month" value="${month}"></div><div class="actions"><button id="choose-payroll">导入数据源</button><input id="payroll-file" type="file" accept=".xlsx" hidden><button class="secondary" id="payroll-export">导出本月薪资</button></div></div><div id="payroll-sections"></div>`;
+    const monthEl = document.getElementById('payroll-month');
+    document.getElementById('choose-payroll').onclick = () => document.getElementById('payroll-file').click();
+    function renderRows() {
+      const rows = records.filter(r=>r.month===monthEl.value).map(record => ({record}));
+      document.getElementById('payroll-sections').innerHTML = payrollSections(groups, rows);
+      page.querySelectorAll('[data-payroll-delete]').forEach(button=>button.onclick=async()=>{if(confirm('删除这条薪资记录？')){try{await api('/salaries/'+button.dataset.payrollDelete,{method:'DELETE'});await salaryPage(page,monthEl.value)}catch(e){toast(e.message)}}});
+    }
+    monthEl.onchange = renderRows; renderRows();
+    document.getElementById('payroll-export').onclick = () => { if (!monthEl.value) return toast('请选择月份'); window.location.href='/api/payroll/export?month='+encodeURIComponent(monthEl.value); };
+    document.getElementById('payroll-file').onchange = async event => {
+      const file = event.target.files[0]; if (!file) return;
+      try {
+        if (!monthEl.value) throw Error('请选择薪资月份');
+        const response = await fetch('/api/payroll/preview?month='+encodeURIComponent(monthEl.value),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+        const result = await response.json(); if(!response.ok) throw Error(result.error || '导入失败');
+        const host = document.getElementById('modalhost');
+        host.innerHTML = `<div class="modalback open"><section class="modal salary-modal"><div class="modalhead"><h2>核对导入结果 · ${esc(monthEl.value)}</h2><button type="button" class="close" id="payroll-close">关闭</button></div><p>共 ${result.rows.length} 条。${result.rows.some(r=>r.errors.length)?'请修正以下错误后重新导入。':'请按岗位核对明细后保存。'}</p>${payrollSections(groups,result.rows,true)}<div class="modalfoot"><button id="payroll-cancel" class="secondary">取消</button><button id="payroll-apply" ${result.rows.some(r=>r.errors.length)?'disabled':''}>确认保存</button></div></section></div>`;
+        const close=()=>{host.innerHTML='';}; document.getElementById('payroll-close').onclick=close; document.getElementById('payroll-cancel').onclick=close;
+        document.getElementById('payroll-apply').onclick=async()=>{try{const saved=await api('/payroll/apply',{method:'POST',body:JSON.stringify({token:result.token})});close();await salaryPage(page,monthEl.value);toast(`已保存 ${saved.count} 条薪资`)}catch(e){toast(e.message)}};
+      } catch(e) { toast(e.message); } finally {event.target.value='';}
+    };
+  } catch(e) { toast(e.message); }
+};
 
 async function profilePage(page) {
   try {
