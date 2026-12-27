@@ -5,7 +5,7 @@ const workspacePages = {
   '学习发展': { key: 'training', fields: [['employeeId', '员工', 'employee'], ['title', '培训内容'], ['date', '截止日期', 'date'], ['status', '状态', ['待参加', '进行中', '已完成']], ['note', '备注']] },
   '考勤管理': { key: 'attendance', fields: [['employeeId', '员工', 'employee'], ['date', '日期', 'date'], ['status', '考勤状态', ['正常', '迟到', '早退', '缺卡', '请假']], ['note', '说明']] },
   '规则知识库': { key: 'knowledge', fields: [['title', '制度名称'], ['category', '分类'], ['date', '生效日期', 'date'], ['version', '版本'], ['note', '内容']] },
-  '合同管理': { key: 'contracts', fields: [['employeeId', '员工', 'employee'], ['title', '合同或证照名称'], ['date', '到期日期', 'date'], ['status', '状态', ['有效', '待续签', '已续签', '已结束']], ['note', '备注']] }
+  '合同管理': { key: 'contracts', fields: [['employeeId', '员工', 'employee'], ['title', '合同或证照名称'], ['startDate', '开始日期', 'date'], ['date', '到期日期', 'date'], ['status', '状态', ['有效', '待续签', '已续签', '已结束']], ['note', '备注']] }
 };
 
 const recruitmentShell = shell;
@@ -242,9 +242,21 @@ async function renderWorkspace(name) {
   const { items } = await api('/workspace/' + config.key);
   if (activePage !== name) return;
   if (name === '个人待办') items.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
-  const value = (item, field) => field[2] === 'employee' ? staff.find(person => person.id === item[field[0]])?.name || '—' : item[field[0]] || '—';
+  const columns = [...config.fields];
+  if (config.key === 'contracts') {
+    columns.splice(columns.findIndex(([key]) => key === 'date') + 1, 0, ['remainingDays', '剩余天数']);
+  }
+  const value = (item, field) => {
+    if (field[0] === 'remainingDays') {
+      const days = item.remainingDays;
+      if (days == null) return '—';
+      if (days === 0) return '今天到期';
+      return days < 0 ? `已逾期 ${-days} 天` : `剩余 ${days} 天`;
+    }
+    return field[2] === 'employee' ? staff.find(person => person.id === item[field[0]])?.name || '—' : item[field[0]] || '—';
+  };
   const page = document.getElementById('page');
-  page.innerHTML = `<div class="heading"><div><h1>${esc(name)}</h1><div class="sub">共 ${items.length} 条记录${name === '考勤管理' ? ' · 演示数据，钉钉尚未连接' : ''}</div></div><button id="workspace-add">＋ 新增</button></div><div class="tablebox"><table><thead><tr>${config.fields.map(field => `<th>${esc(field[1])}</th>`).join('')}<th>操作</th></tr></thead><tbody>${items.map(item => `<tr>${config.fields.map(field => `<td>${esc(value(item, field))}</td>`).join('')}<td><div class="actions"><button class="secondary" data-edit-work="${esc(item.id)}">编辑</button><button class="danger" data-delete-work="${esc(item.id)}">删除</button></div></td></tr>`).join('')}</tbody></table>${items.length ? '' : '<div class="empty" style="display:block">暂无记录</div>'}</div>`;
+  page.innerHTML = `<div class="heading"><div><h1>${esc(name)}</h1><div class="sub">共 ${items.length} 条记录${name === '考勤管理' ? ' · 演示数据，钉钉尚未连接' : ''}</div></div><button id="workspace-add">＋ 新增</button></div><div class="tablebox"><table><thead><tr>${columns.map(field => `<th>${esc(field[1])}</th>`).join('')}<th>操作</th></tr></thead><tbody>${items.map(item => `<tr>${columns.map(field => `<td>${esc(value(item, field))}</td>`).join('')}<td><div class="actions"><button class="secondary" data-edit-work="${esc(item.id)}">编辑</button><button class="danger" data-delete-work="${esc(item.id)}">删除</button></div></td></tr>`).join('')}</tbody></table>${items.length ? '' : '<div class="empty" style="display:block">暂无记录</div>'}</div>`;
   if (name === '考勤管理') {
     const panel = document.createElement('section');
     panel.className = 'panel';

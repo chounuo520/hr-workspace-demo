@@ -26,6 +26,14 @@ function uiIcon(name) {
 function contourLines() {
   return `<svg class="contours" aria-hidden="true" viewBox="0 0 240 128" fill="none" stroke="currentColor" stroke-width="1">${Array.from({length:22},(_,i)=>`<path d="M-5 ${105+i*2} C 70 ${106+i*2} 65 ${18+i*5} 118 ${55+i*3} S 192 ${-10+i*5} 250 ${12+i*4}"/>`).join('')}</svg>`;
 }
+async function loadContractReminder(label) {
+  try {
+    const { upcoming, overdue } = await api('/workspace/contracts?summary=1');
+    label.textContent = `即将到期 ${upcoming} 份 · 已逾期 ${overdue} 份`;
+  } catch {
+    label.textContent = '提醒读取失败';
+  }
+}
 function dashboard() {
   const current = staff.filter(p => ['在职','试用期'].includes(p.status));
   const pending = staff.filter(p => p.status === '待入职').length;
@@ -41,7 +49,7 @@ function dashboard() {
     ['在职员工', current.length, '员工花名册'], ['待入职', pending, '入职管理'],
     ['部门数', departments.size, '部门'], ['离职员工', staff.filter(p=>p.status==='离职').length, '离职管理']
   ];
-  const links = [['入职管理','办理入职',pending+' 人待入职'], ['异动管理','转正与调岗',trial+' 人试用中'], ['薪资管理','月度薪资','核对薪资']];
+  const links = [['入职管理','办理入职',pending+' 人待入职'], ['异动管理','转正与调岗',trial+' 人试用中'], ['合同管理','合同到期提醒','正在读取…'], ['薪资管理','月度薪资','核对薪资']];
   return `<div class="heading dashboard-heading"><div><h1>工作台</h1><span class="sub">今日人事概览</span></div><button id="add">${uiIcon('添加')}添加员工</button></div>
     <div class="cards dashboard-cards">${stats.map(([label,value,icon],i)=>`<div class="card"><div class="label">${label}</div><div class="metric">${value}<small>${i===2?'个':'人'}</small></div>${i===0?contourLines():`<span class="metric-icon">${uiIcon(icon)}</span>`}</div>`).join('')}</div>
     <div class="dashboard-grid">

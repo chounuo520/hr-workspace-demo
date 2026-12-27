@@ -8,8 +8,19 @@ const collections = {
   training: ['employeeId', 'title', 'date', 'status', 'note'],
   attendance: ['employeeId', 'date', 'status', 'note'],
   knowledge: ['title', 'category', 'date', 'version', 'note'],
-  contracts: ['employeeId', 'title', 'date', 'status', 'note']
+  contracts: ['employeeId', 'title', 'startDate', 'date', 'status', 'note']
 };
+
+function calendarDay(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const time = Date.parse(value + 'T00:00:00Z');
+  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== value) return null;
+  return time / 86400000;
+}
+
+function contractClosed(entry) {
+  return ['已续签', '已结束'].includes(entry.status);
+}
 
 module.exports = async function workspace(req, res, url, db, { send, readBody, clean, DB, DATA_DIR }) {
   const attachmentMatch = url.pathname.match(/^\/api\/workspace\/([a-z]+)\/([\w-]+)\/attachments(?:\/([\w-]+))?$/);
@@ -57,11 +68,27 @@ module.exports = async function workspace(req, res, url, db, { send, readBody, c
   if (!Array.isArray(db.workspace[kind])) db.workspace[kind] = [];
   const items = db.workspace[kind];
   if (req.method === 'GET' && !id) {
+    const today = calendarDay(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()));
+    if (kind === 'contracts') {
+      const limit = db.admin.profile?.reminders?.contract ?? 30;
+      const counts = { upcoming: 0, overdue: 0 };
+      const rows = items.map(entry => {
+        const end = calendarDay(entry.date);
+        const remainingDays = end === null ? null : end - today;
+        if (!contractClosed(entry) && remainingDays !== null && remainingDays <= limit) {
+          if (remainingDays < 0) counts.overdue++;
+          else counts.upcoming++;
+        }
+        return { ...entry, remainingDays };
+      });
+      send(res, 200, url.searchParams.get('summary') === '1' ? counts : { items: rows });
+      return true;
+    }
     if (kind === 'tasks') {
       let changed = false;
       const settings = db.admin.profile?.reminders || {};
       const sources = [
-        ['contracts', db.workspace.contracts || [], settings.contract ?? 30, '合同到期：', entry => entry.date, entry => entry.title, entry => ['已续签', '已结束'].includes(entry.status)],
+        ['contracts', db.workspace.contracts || [], settings.contract ?? 30, '合同到期：', entry => entry.date, entry => entry.title, contractClosed],
         ['training', db.workspace.training || [], settings.training ?? 7, '培训截止：', entry => entry.date, entry => entry.title, entry => entry.status === '已完成'],
         ['interview', db.candidates || [], settings.interview ?? 7, '面试：', entry => entry.interviewDate, entry => entry.name, entry => ['已录用', '已入职', '不合适'].includes(entry.status)],
         ['probation', db.employees || [], settings.probation ?? 7, '预计转正：', entry => entry.trialEndDate, entry => entry.name, entry => ['在职', '离职'].includes(entry.status)]
@@ -75,8 +102,13 @@ module.exports = async function workspace(req, res, url, db, { send, readBody, c
             if (existing && existing.status !== '已完成') { existing.status = '已完成'; changed = true; }
             continue;
           }
-          const due = new Date(date + 'T00:00:00');
-          if (!Number.isFinite(due.getTime()) || due.getTime() > Date.now() + days * 86400000) continue;
+          if (source === 'contracts') {
+            const end = calendarDay(date);
+            if (end === null || end - today > days) continue;
+          } else {
+            const due = new Date(date + 'T00:00:00');
+            if (!Number.isFinite(due.getTime()) || due.getTime() > Date.now() + days * 86400000) continue;
+          }
           const title = prefix + titleOf(entry);
           if (existing) {
             if (existing.title !== title || existing.date !== date) { existing.title = title; existing.date = date; existing.status = '待处理'; changed = true; }
@@ -105,6 +137,15 @@ module.exports = async function workspace(req, res, url, db, { send, readBody, c
   try { body = await readBody(req); } catch (error) { send(res, 400, { error: error.message }); return true; }
   const values = {};
   for (const field of collections[kind]) values[field] = clean(body[field], field === 'note' ? 2000 : 120);
+  if (kind === 'contracts') {
+    if (id && body.startDate === undefined) values.startDate = items[index].startDate || '';
+    if ([values.startDate, values.date].some(value => value && calendarDay(value) === null)) {
+      send(res, 400, { error: '请填写有效的合同日期' }); return true;
+    }
+    if (values.date && values.startDate > values.date) {
+      send(res, 400, { error: '到期日期不能早于开始日期' }); return true;
+    }
+  }
   if (kind === 'attendance' && (!values.employeeId || !values.date)) { send(res, 400, { error: '请选择员工并填写日期' }); return true; }
   if (kind !== 'attendance' && !values.title) { send(res, 400, { error: '请填写标题' }); return true; }
   if (values.employeeId && !db.employees.some(employee => employee.id === values.employeeId)) { send(res, 400, { error: '员工不存在' }); return true; }
